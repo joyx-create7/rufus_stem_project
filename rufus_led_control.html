@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Rufus – Voice LED Board Control</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- PeerJS for phone ↔ laptop connection -->
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #050713;
+      --bg-soft: rgba(18, 24, 38, 0.9);
+      --accent: #6b8cff;
+      --accent-soft: rgba(107, 140, 255, 0.25);
+      --accent-strong: #9f7bff;
+      --accent-warn: #ff7b7b;
+      --text-main: #f7f7ff;
+      --text-soft: #a9b4d8;
+      --card-radius: 24px;
+      --shadow-soft: 0 18px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text",
+        "Segoe UI", sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #151a2d 0, #050713 55%, #03030a 100%);
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 1200px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-block {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-orb {
+      width: 40px;
+      height: 40px;
+      border-radius: 18px;
+      padding: 2px;
+      background: linear-gradient(135deg, #6b8cff, #9f7bff, #ff9aa2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.45);
+    }
+
+    .logo-orb-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 16px;
+      background: radial-gradient(circle at 30% 10%, rgba(255,255,255,0.8), transparent 60%),
+                  rgba(9, 12, 26, 0.95);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 18px;
+      color: var(--accent);
+    }
+
+    .title-text-main {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .title-text-sub {
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+
+    .role-toggle {
+      display: inline-flex;
+      border-radius: 999px;
+      padding: 3px;
+      background: rgba(23, 29, 52, 0.9);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.03);
+    }
+
+    .role-btn {
+      border-radius: 999px;
+      padding: 7px 14px;
+      border: none;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .role-btn span.icon {
+      font-size: 14px;
+    }
+
+    .role-btn.active {
+      background: radial-gradient(circle at top left, rgba(255,255,255,0.12), transparent 55%),
+                  linear-gradient(135deg, rgba(107,140,255,0.85), rgba(159,123,255,0.9));
+      color: #050713;
+      box-shadow: 0 12px 25px rgba(0,0,0,0.5);
+    }
+
+    .role-btn.active span.icon {
+      opacity: 0.9;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 860px) {
+      main {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .card {
+      background: linear-gradient(145deg, rgba(18,24,38,0.96), rgba(10,12,20,0.96));
+      border-radius: var(--card-radius);
+      padding: 14px 14px 16px;
+      box-shadow: var(--shadow-soft);
+      border: 1px solid rgba(255,255,255,0.04);
+      backdrop-filter: blur(18px);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .card::before {
+      content: "";
+      position: absolute;
+      inset: -80px;
+      background: radial-gradient(circle at 0% 0%, rgba(107,140,255,0.06), transparent 60%),
+                  radial-gradient(circle at 100% 0%, rgba(159,123,255,0.05), transparent 60%);
+      pointer-events: none;
+      opacity: 1;
+    }
+
+    .card-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .card-subtitle {
+      font-size: 12px;
+      color: var(--text-soft);
+    }
+
+    .badge {
+      font-size: 10px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: radial-gradient(circle at top left, rgba(255,255,255,0.1), transparent 60%);
+      color: var(--text-soft);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: #39ff88;
+      box-shadow: 0 0 8px rgba(57,255,136,0.7);
+    }
+
+    .badge-dot.offline {
+      background: #ff6b81;
+      box-shadow: 0 0 8px rgba(255,107,129,0.7);
+    }
+
+    /* Pairing section */
+
+    .pairing-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    @media (max-width: 700px) {
+      .pairing-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .soft-panel {
+      border-radius: 18px;
+      padding: 10px 11px;
+      background: rgba(8, 12, 25, 0.92);
+      border: 1px solid rgba(255,255,255,0.04);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .soft-panel::before {
+      content: "";
+      position: absolute;
+      inset: -40px;
+      background: radial-gradient(circle at top, rgba(107,140,255,0.08), transparent 65%);
+      opacity: 0.9;
+      pointer-events: none;
+    }
+
+    .soft-panel-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    .label {
+      font-size: 11px;
+      color: var(--text-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      margin-bottom: 6px;
+    }
+
+    .room-code-display {
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.24em;
+      text-align: center;
+      padding: 8px 4px;
+      background: linear-gradient(120deg, #ffffff, #b9c6ff, #ffe1ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .btn {
+      border-radius: 999px;
+      border: none;
+      padding: 9px 16px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: radial-gradient(circle at top left, rgba(255,255,255,0.25), transparent 60%),
+                  linear-gradient(135deg, var(--accent), var(--accent-strong));
+      color: #050713;
+      box-shadow: 0 12px 26px rgba(0,0,0,0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.1s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.02);
+      box-shadow: 0 16px 30px rgba(0,0,0,0.7);
+    }
+
+    .btn:active {
+      transform: translateY(1px) scale(0.99);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.6);
+    }
+
+    .btn-secondary {
+      background: rgba(16,20,36,0.96);
+      box-shadow: 0 10px 20px rgba(0,0,0,0.55);
+      color: var(--text-soft);
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(28,33,56,0.98);
+    }
+
+    .input-line {
+      width: 100%;
+      border-radius: 999px;
+      padding: 9px 13px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(8,12,25,0.95);
+      color: var(--text-main);
+      font-size: 13px;
+      outline: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .input-line input {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: inherit;
+      outline: none;
+      width: 100%;
+    }
+
+    .input-line span.code-hint {
+      font-size: 11px;
+      color: var(--text-soft);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .tiny {
+      font-size: 11px;
+      color: var(--text-soft);
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    .status-line {
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-soft);
+      margin-top: 6px;
+    }
+
+    .status-pill {
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: rgba(21, 27, 48, 0.96);
+      border: 1px solid rgba(255,255,255,0.08);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #ff9f43;
+      box-shadow: 0 0 9px rgba(255,159,67,0.9);
+    }
+
+    .status-pill.connected .status-dot {
+      background: #39ff88;
+      box-shadow: 0 0 9px rgba(57,255,136,0.9);
+    }
+
+    /* LED preview area */
+
+    .led-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+      gap: 14px;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 960px) {
+      .led-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .led-panel {
+      border-radius: 20px;
+      padding: 10px 10px 12px;
+      background: radial-gradient(circle at top, rgba(255,255,255,0.05), transparent 55%),
+                  rgba(5,9,20,0.96);
+      border: 1px solid rgba(255,255,255,0.05);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.03);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .led-panel::before {
+      content: "";
+      position: absolute;
+      inset: -60px;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(107,140,255,0.12), transparent 60%),
+        radial-gradient(circle at 100% 0%, rgba(159,123,255,0.10), transparent 60%);
+      opacity: 0.9;
+      pointer-events: none;
+    }
+
+    .led-panel-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    .led-grid {
+      width: 100%;
+      max-width: 320px;
+      aspect-ratio: 1 / 1;
+      margin: 6px auto 6px;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: 4px;
+      padding: 12px;
+      border-radius: 22px;
+      background: radial-gradient(circle at 15% 0%, rgba(255,255,255,0.16), transparent 58%),
+                  radial-gradient(circle at 85% 100%, rgba(159,123,255,0.28), transparent 55%),
+                  #050710;
+      box-shadow:
+        inset 0 0 15px rgba(0,0,0,0.9),
+        0 20px 40px rgba(0,0,0,0.9);
+    }
+
+    .led-cell {
+      border-radius: 9px;
+      background: radial-gradient(circle at 25% 15%, rgba(255,255,255,0.55), transparent 50%),
+                  rgba(20,24,41,0.9);
+      box-shadow:
+        0 3px 9px rgba(0,0,0,0.7),
+        inset 0 0 0 1px rgba(255,255,255,0.05);
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.12s ease;
+    }
+
+    .led-cell::after {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: conic-gradient(
+        from 220deg,
+        rgba(107,140,255,0.0),
+        rgba(107,140,255,0.4),
+        rgba(255,154,162,0.3),
+        rgba(107,140,255,0.0)
+      );
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+
+    .led-cell.active::after {
+      opacity: 1;
+    }
+
+    .led-cell:hover {
+      transform: translateY(-1px) scale(1.02);
+      box-shadow:
+        0 6px 14px rgba(0,0,0,0.8),
+        inset 0 0 0 1px rgba(255,255,255,0.08);
+      filter: brightness(1.04);
+    }
+
+    .led-cell:active {
+      transform: translateY(1px) scale(0.99);
+      box-shadow:
+        0 3px 10px rgba(0,0,0,0.8),
+        inset 0 0 0 1px rgba(255,255,255,0.05);
+    }
+
+    .led-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .color-strip {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .color-chip {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      border: 1px solid rgba(0,0,0,0.5);
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 0 12px rgba(0,0,0,0.9);
+      cursor: pointer;
+      position: relative;
+    }
+
+    .color-chip.selected::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: inherit;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 10px rgba(255,255,255,0.7);
+    }
+
+    .led-legend {
+      font-size: 11px;
+      color: var(--text-soft);
+    }
+
+    /* Rufus voice assistant */
+
+    .rufus-shell {
+      border-radius: 20px;
+      padding: 10px 11px 12px;
+      background: radial-gradient(circle at top, rgba(255,255,255,0.06), transparent 65%),
+                  rgba(4,8,20,0.98);
+      border: 1px solid rgba(255,255,255,0.08);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .rufus-shell::before {
+      content: "";
+      position: absolute;
+      inset: -80px;
+      background:
+        radial-gradient(circle at 0% 0%, rgba(107,140,255,0.16), transparent 60%),
+        radial-gradient(circle at 100% 100%, rgba(255,154,162,0.2), transparent 60%);
+      opacity: 0.9;
+      pointer-events: none;
+    }
+
+    .rufus-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    .rufus-header-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .rufus-id {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rufus-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background:
+        radial-gradient(circle at 30% 10%, rgba(255,255,255,0.95), transparent 60%),
+        conic-gradient(from 210deg, #6b8cff, #9f7bff, #ff9aa2, #6b8cff);
+      padding: 2px;
+      box-shadow: 0 10px 22px rgba(0,0,0,0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .rufus-avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 999px;
+      background: radial-gradient(circle at 20% 0%, rgba(255,255,255,0.5), transparent 55%),
+                  rgba(7,10,24,0.98);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .rufus-name {
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .rufus-status-badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(8,12,24,0.9);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-soft);
+    }
+
+    .rufus-status-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #ff9f43;
+      box-shadow: 0 0 8px rgba(255,159,67,0.85);
+    }
+
+    .rufus-status-badge.listening .rufus-status-pill-dot {
+      background: #39ff88;
+      box-shadow: 0 0 9px rgba(57,255,136,0.95);
+    }
+
+    .rufus-main {
+      border-radius: 16px;
+      padding: 10px 11px;
+      background: rgba(6,10,23,0.98);
+      border: 1px solid rgba(255,255,255,0.05);
+      box-shadow:
+        inset 0 0 0 1px rgba(255,255,255,0.01),
+        0 12px 28px rgba(0,0,0,0.8);
+    }
+
+    .rufus-wave {
+      width: 100%;
+      height: 64px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 20% 0%, rgba(255,255,255,0.45), transparent 55%),
+                  linear-gradient(120deg, rgba(107,140,255,0.72), rgba(159,123,255,0.9));
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+      box-shadow:
+        0 14px 32px rgba(0,0,0,0.9),
+        inset 0 0 0 1px rgba(255,255,255,0.25);
+    }
+
+    .rufus-wave-bar {
+      width: 8px;
+      border-radius: 999px;
+      background: rgba(5,8,20,0.9);
+      margin: 0 2px;
+      animation: wave 1.1s ease-in-out infinite;
+      box-shadow: 0 0 14px rgba(0,0,0,0.65);
+    }
+
+    .rufus-wave-bar:nth-child(1) { height: 18px; animation-delay: 0s; }
+    .rufus-wave-bar:nth-child(2) { height: 32px; animation-delay: 0.08s; }
+    .rufus-wave-bar:nth-child(3) { height: 44px; animation-delay: 0.16s; }
+    .rufus-wave-bar:nth-child(4) { height: 34px; animation-delay: 0.24s; }
+    .rufus-wave-bar:nth-child(5) { height: 22px; animation-delay: 0.32s; }
+
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.8); opacity: 0.75; }
+      50% { transform: scaleY(1.25); opacity: 1; }
+    }
+
+    .rufus-text {
+      font-size: 12px;
+      color: var(--text-soft);
+      min-height: 34px;
+      margin-bottom: 8px;
+    }
+
+    .rufus-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .rufus-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border-radius: 999px;
+      padding: 7px 14px;
+      background: radial-gradient(circle at top left, rgba(255,255,255,0.3), transparent 55%),
+                  linear-gradient(135deg, #ffffff, #dde3ff);
+      color: #050713;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.85);
+      border: none;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.11em;
+    }
+
+    .rufus-cta:active {
+      transform: translateY(1px) scale(0.99);
+      box-shadow: 0 9px 20px rgba(0,0,0,0.8);
+    }
+
+    .rufus-small-note {
+      font-size: 11px;
+      color: var(--text-soft);
+    }
+
+    .tag-chip {
+      font-size: 10px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(10,14,32,0.98);
+      border: 1px solid rgba(255,255,255,0.10);
+      color: var(--text-soft);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tag-chip span.dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-strong);
+      box-shadow: 0 0 6px rgba(159,123,255,0.9);
+    }
+
+    /* Arduino / host tools */
+
+    .host-tools {
+      margin-top: 10px;
+      border-radius: 16px;
+      padding: 8px 10px;
+      background: rgba(5,9,20,0.98);
+      border: 1px solid rgba(255,255,255,0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .host-tools-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .host-tools label {
+      font-size: 11px;
+      color: var(--text-soft);
+    }
+
+    .host-log {
+      margin-top: 4px;
+      max-height: 80px;
+      overflow-y: auto;
+      font-size: 10px;
+      color: var(--text-soft);
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(3,6,14,0.98);
+      border: 1px solid rgba(255,255,255,0.03);
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header>
+      <div class="title-block">
+        <div class="logo-orb">
+          <div class="logo-orb-inner">8×8</div>
+        </div>
+        <div>
+          <div class="title-text-main">Rufus LED Control Studio</div>
+          <div class="title-text-sub">Phone + Laptop + Arduino • Voice + Touch + Presets</div>
+        </div>
+      </div>
+
+      <div class="role-toggle">
+        <button class="role-btn active" id="btnRoleHost">
+          <span class="icon">💻</span> Laptop (Host)
+        </button>
+        <button class="role-btn" id="btnRoleClient">
+          <span class="icon">📱</span> Phone (Controller)
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- LEFT: Pairing + LED preview -->
+      <section class="card">
+        <div class="card-inner">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Pair & Preview</div>
+              <div class="card-subtitle">
+                Create a room on your laptop, join it from your phone, control the real board.
+              </div>
+            </div>
+            <div class="badge" id="connectionBadge">
+              <span class="badge-dot offline"></span> Not connected
+            </div>
+          </div>
+
+          <div class="pairing-grid">
+            <!-- Host side -->
+            <div class="soft-panel">
+              <div class="soft-panel-inner">
+                <div class="label">Laptop (Host)</div>
+                <div class="room-code-display" id="roomCodeDisplay">------</div>
+                <button class="btn" id="btnCreateRoom">
+                  <span>Generate room</span> <span>🔗</span>
+                </button>
+                <div class="tiny">
+                  Open this page on your phone → choose “Phone (Controller)” → enter this code to link.
+                </div>
+                <div class="status-line">
+                  <div class="status-pill" id="hostConnStatus">
+                    <span class="status-dot"></span>
+                    <span id="hostConnText">Waiting for client…</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Client side -->
+            <div class="soft-panel">
+              <div class="soft-panel-inner">
+                <div class="label">Phone (Controller)</div>
+                <div class="input-line">
+                  <span class="code-hint">ROOM</span>
+                  <input type="text" id="inputJoinCode" maxlength="8" placeholder="Enter room code" />
+                </div>
+                <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap;">
+                  <button class="btn-secondary" id="btnJoinRoom">
+                    Join from phone
+                  </button>
+                  <button class="btn-secondary" id="btnDisconnect">
+                    Disconnect
+                  </button>
+                </div>
+                <div class="tiny">
+                  On your phone: pick “Phone (Controller)”. On laptop: keep “Laptop (Host)”.
+                  Both pages must stay open for Rufus to sync.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="led-layout">
+            <!-- LED preview 8×8 -->
+            <div class="led-panel">
+              <div class="led-panel-inner">
+                <div class="label">Live 8×8 LED Preview</div>
+                <div class="led-grid" id="ledGrid"></div>
+                <div class="led-footer">
+                  <div class="color-strip" id="colorStrip">
+                    <!-- Colors defined in JS -->
+                  </div>
+                  <div class="led-legend">
+                    Tap on your phone to paint.<br />
+                    Laptop preview mirrors the real Arduino board.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Host / Arduino tools -->
+            <div class="led-panel">
+              <div class="led-panel-inner">
+                <div class="label">Arduino & Preview Controls</div>
+                <div class="host-tools">
+                  <div class="host-tools-row">
+                    <label>Arduino Web Serial (Laptop only)</label>
+                  </div>
+                  <div class="host-tools-row">
+                    <button class="btn-secondary" id="btnSerialConnect">Connect Arduino</button>
+                    <button class="btn-secondary" id="btnSerialTest">Send test pixel</button>
+                  </div>
+                  <div class="tiny">
+                    Use Chrome or Edge on your laptop. Chrome → secure context works best.
+                    The sketch on Arduino should listen for lines like:
+                    <code>PIX row col r g b</code>
+                  </div>
+                  <div class="host-log" id="hostLog"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: Rufus voice assistant & info -->
+      <section class="card">
+        <div class="card-inner">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Rufus • Voice Scene Designer</div>
+              <div class="card-subtitle">
+                Say “Rufus activate” then a command like “fill red”, “checkerboard”, or “Ferrari logo”.
+              </div>
+            </div>
+            <div class="tag-chip">
+              <span class="dot"></span> Voice UI • Browser
+            </div>
+          </div>
+
+          <div class="rufus-shell">
+            <div class="rufus-inner">
+              <div class="rufus-header-line">
+                <div class="rufus-id">
+                  <div class="rufus-avatar">
+                    <div class="rufus-avatar-inner">R</div>
+                  </div>
+                  <div>
+                    <div class="rufus-name">Rufus</div>
+                    <div class="card-subtitle">Your LED art assistant</div>
+                  </div>
+                </div>
+                <div class="rufus-status-badge" id="rufusStatusBadge">
+                  <span class="rufus-status-pill-dot"></span>
+                  <span id="rufusStatusText">Idle • waiting</span>
+                </div>
+              </div>
+
+              <div class="rufus-main">
+                <div class="rufus-wave" id="rufusWave">
+                  <div class="rufus-wave-bar"></div>
+                  <div class="rufus-wave-bar"></div>
+                  <div class="rufus-wave-bar"></div>
+                  <div class="rufus-wave-bar"></div>
+                  <div class="rufus-wave-bar"></div>
+                </div>
+
+                <div class="rufus-text" id="rufusTranscript">
+                  Tap “Talk to Rufus”, say: <b>“Rufus activate”</b> and then
+                  something like “draw smiley”, “fill rainbow”, or “max Verstappen helmet”.
+                </div>
+
+                <div class="rufus-controls">
+                  <button class="rufus-cta" id="btnRufusTalk">
+                    <span>🎙</span> Talk to Rufus
+                  </button>
+                  <div class="rufus-small-note">
+                    Rufus maps your words to presets and sends them to the LED preview
+                    (and Arduino if connected).
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top:10px;">
+            <div class="label">Example commands</div>
+            <div class="tiny">
+              <b>Color fills:</b> “fill red”, “fill blue”, “fill cyan”…<br/>
+              <b>Fun patterns:</b> “checkerboard”, “rainbow swirl”, “border glow”<br/>
+              <b>Logos/themes:</b> “Ferrari logo”, “McLaren logo”, “Minecraft creeper”, “Naruto leaf village” (you’ll map these in Arduino patterns).<br/>
+              <b>Utility:</b> “clear board”, “brightness up”, “brightness low”.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // ---------------------------
+    // GLOBAL STATE
+    // ---------------------------
+    const ROLE = {
+      HOST: "host",
+      CLIENT: "client",
+    };
+    let currentRole = ROLE.HOST;
+
+    let peer = null;
+    let conn = null;
+    let roomCode = null;
+
+    let ledState = []; // 8x8 RGB
+    const GRID_SIZE = 8;
+
+    let selectedColor = { r: 255, g: 255, b: 255 };
+    let isRufusListening = false;
+    let recognition = null;
+
+    let serialPort = null;
+    let serialWriter = null;
+
+    const hostLogEl = document.getElementById("hostLog");
+    const connectionBadge = document.getElementById("connectionBadge");
+    const hostConnStatusEl = document.getElementById("hostConnStatus");
+    const hostConnTextEl = document.getElementById("hostConnText");
+    const roomCodeDisplayEl = document.getElementById("roomCodeDisplay");
+
+    // ---------------------------
+    // UTILS
+    // ---------------------------
+    function logHost(msg) {
+      if (!hostLogEl) return;
+      const t = new Date().toLocaleTimeString();
+      hostLogEl.textContent += `[${t}] ${msg}\n`;
+      hostLogEl.scrollTop = hostLogEl.scrollHeight;
+      console.log("[HOST]", msg);
+    }
+
+    function setConnectionBadgeConnected(isConnected) {
+      const dot = connectionBadge.querySelector(".badge-dot");
+      if (!dot) return;
+      if (isConnected) {
+        dot.classList.remove("offline");
+        dot.style.background = "#39ff88";
+        dot.style.boxShadow = "0 0 9px rgba(57,255,136,0.95)";
+        connectionBadge.textContent = "";
+        const span = document.createElement("span");
+        span.textContent = "Phone linked";
+        connectionBadge.appendChild(dot);
+        connectionBadge.appendChild(span);
+      } else {
+        dot.classList.add("offline");
+        dot.style.background = "#ff6b81";
+        dot.style.boxShadow = "0 0 9px rgba(255,107,129,0.95)";
+        connectionBadge.textContent = "";
+        const span = document.createElement("span");
+        span.textContent = "Not connected";
+        connectionBadge.appendChild(dot);
+        connectionBadge.appendChild(span);
+      }
+    }
+
+    function randomRoomCode() {
+      return Math.floor(100000 + Math.random() * 900000).toString();
+    }
+
+    function rgbToCss(c) {
+      return `rgb(${c.r}, ${c.g}, ${c.b})`;
+    }
+
+    function makeEmptyLedState() {
+      ledState = [];
+      for (let r = 0; r < GRID_SIZE; r++) {
+        const row = [];
+        for (let c = 0; c < GRID_SIZE; c++) {
+          row.push({ r: 10, g: 12, b: 24 });
+        }
+        ledState.push(row);
+      }
+    }
+
+    function updateLedGridVisual() {
+      const grid = document.getElementById("ledGrid");
+      if (!grid) return;
+      const cells = grid.querySelectorAll(".led-cell");
+      let idx = 0;
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = cells[idx++];
+          if (!cell) continue;
+          const col = ledState[r][c];
+          cell.style.background = `radial-gradient(circle at 25% 15%, rgba(255,255,255,0.45), transparent 50%), ${rgbToCss(col)}`;
+          if (col.r > 20 || col.g > 20 || col.b > 20) {
+            cell.classList.add("active");
+          } else {
+            cell.classList.remove("active");
+          }
+        }
+      }
+    }
+
+    function setPixel(r, c, color, fromRemote = false) {
+      if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return;
+      ledState[r][c] = { ...color };
+      updateLedGridVisual();
+
+      // If host and Arduino connected → send to Arduino
+      if (currentRole === ROLE.HOST) {
+        sendPixelToArduino(r, c, color);
+      }
+
+      // If this change was local (host) and connection open → broadcast to other side
+      if (!fromRemote && conn && conn.open && currentRole === ROLE.HOST) {
+        conn.send({
+          type: "pixel",
+          row: r,
+          col: c,
+          color,
+        });
+      }
+    }
+
+    function fillAll(color, fromRemote = false) {
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          ledState[r][c] = { ...color };
+        }
+      }
+      updateLedGridVisual();
+      if (currentRole === ROLE.HOST) {
+        sendFillToArduino(color);
+      }
+      if (!fromRemote && conn && conn.open && currentRole === ROLE.HOST) {
+        conn.send({ type: "fill", color });
+      }
+    }
+
+    // ---------------------------
+    // ARDUINO SERIAL
+    // ---------------------------
+    async function connectSerial() {
+      if (!("serial" in navigator)) {
+        alert("Web Serial not supported in this browser. Use Chrome/Edge on desktop.");
+        return;
+      }
+      try {
+        serialPort = await navigator.serial.requestPort();
+        await serialPort.open({ baudRate: 115200 });
+        serialWriter = serialPort.writable.getWriter();
+        logHost("Serial port connected.");
+      } catch (err) {
+        console.error(err);
+        alert("Failed to open serial port: " + err);
+      }
+    }
+
+    async function sendSerialLine(line) {
+      if (!serialWriter) return;
+      const data = new TextEncoder().encode(line + "\n");
+      try {
+        await serialWriter.write(data);
+      } catch (e) {
+        console.error("Serial write failed:", e);
+        logHost("Serial error while sending: " + e);
+      }
+    }
+
+    function sendPixelToArduino(r, c, color) {
+      const line = `PIX ${r} ${c} ${color.r} ${color.g} ${color.b}`;
+      logHost("→ " + line);
+      sendSerialLine(line);
+    }
+
+    function sendFillToArduino(color) {
+      const line = `FILL ${color.r} ${color.g} ${color.b}`;
+      logHost("→ " + line);
+      sendSerialLine(line);
+    }
+
+    // ---------------------------
+    // PEERJS (PAIRING)
+    // ---------------------------
+    function destroyPeer() {
+      if (conn) {
+        try { conn.close(); } catch {}
+        conn = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch {}
+        peer = null;
+      }
+      setConnectionBadgeConnected(false);
+      hostConnTextEl.textContent = "Waiting for client…";
+    }
+
+    function setupConnectionEvents(connection) {
+      conn = connection;
+      setConnectionBadgeConnected(true);
+      hostConnStatusEl.classList.add("connected");
+      hostConnTextEl.textContent =
+        currentRole === ROLE.HOST ? "Phone connected" : "Connected to laptop";
+
+      conn.on("data", (data) => {
+        // When CLIENT sends pixel or voice or preset → host handles
+        if (currentRole === ROLE.HOST) {
+          handleIncomingCommand(data);
+        } else {
+          // Right now we don't use host→client in this example except maybe ack
+        }
+      });
+
+      conn.on("close", () => {
+        logHost("Peer disconnected.");
+        setConnectionBadgeConnected(false);
+        hostConnStatusEl.classList.remove("connected");
+        hostConnTextEl.textContent = "Disconnected";
+      });
+    }
+
+    function handleIncomingCommand(msg) {
+      if (!msg || typeof msg !== "object") return;
+      switch (msg.type) {
+        case "pixel":
+          setPixel(msg.row, msg.col, msg.color, true);
+          break;
+        case "fill":
+          fillAll(msg.color, true);
+          break;
+        case "preset":
+          // This would map to complex 8×8 designs you store on Arduino too.
+          logHost("Preset command: " + msg.name);
+          // TODO: apply local preview patterns here based on msg.name
+          break;
+        case "voice":
+          // Show from phone voice input
+          const transcriptEl = document.getElementById("rufusTranscript");
+          if (transcriptEl) {
+            transcriptEl.textContent = "Phone said: “" + msg.text + "”";
+          }
+          // Optionally run simple mapping to colors/presets here:
+          mapVoiceCommandToAction(msg.text);
+          break;
+      }
+    }
+
+    function createHostPeer() {
+      destroyPeer();
+      roomCode = randomRoomCode();
+      roomCodeDisplayEl.textContent = roomCode;
+
+      // ID for host
+      const hostId = "rufus-host-" + roomCode;
+      peer = new Peer(hostId, { debug: 2 });
+
+      peer.on("open", (id) => {
+        logHost("Host peer ready: " + id);
+      });
+
+      peer.on("connection", (connection) => {
+        logHost("Client connected.");
+        setupConnectionEvents(connection);
+      });
+
+      peer.on("error", (err) => {
+        console.error(err);
+        logHost("Peer error: " + err);
+      });
+    }
+
+    function joinAsClient(code) {
+      destroyPeer();
+      roomCode = code;
+      const clientId = "rufus-client-" + Math.floor(Math.random() * 1000000);
+      const hostId = "rufus-host-" + roomCode;
+
+      peer = new Peer(clientId, { debug: 2 });
+
+      peer.on("open", () => {
+        logHost("Client peer ready: " + clientId);
+        const c = peer.connect(hostId);
+        c.on("open", () => {
+          logHost("Connected to host.");
+          setupConnectionEvents(c);
+        });
+        c.on("error", (err) => {
+          console.error(err);
+          logHost("Connection error: " + err);
+          alert("Failed to connect to host. Check code and internet.");
+        });
+      });
+
+      peer.on("error", (err) => {
+        console.error(err);
+        logHost("Peer error (client): " + err);
+      });
+    }
+
+    // ---------------------------
+    // VOICE (RUFUS)
+    // ---------------------------
+    function initSpeechRecognition() {
+      const SpeechRecognition =
+        window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("Speech Recognition is not supported in this browser.");
+        return null;
+      }
+      const rec = new SpeechRecognition();
+      rec.lang = "en-US";
+      rec.interimResults = false;
+      rec.continuous = false;
+      return rec;
+    }
+
+    function setRufusStatus(listening) {
+      isRufusListening = listening;
+      const badge = document.getElementById("rufusStatusBadge");
+      const text = document.getElementById("rufusStatusText");
+      if (!badge || !text) return;
+      if (listening) {
+        badge.classList.add("listening");
+        text.textContent = "Listening… say “Rufus activate”";
+      } else {
+        badge.classList.remove("listening");
+        text.textContent = "Idle • waiting";
+      }
+    }
+
+    function mapVoiceCommandToAction(text) {
+      if (!text) return;
+      const lower = text.toLowerCase();
+
+      // Expect something like "rufus activate fill red"
+      // or "rufus activate ferrari logo"
+      if (!lower.includes("rufus")) {
+        // you can require wake word if you want
+      }
+
+      let actionPart = lower.replace("rufus", "").replace("activate", "").trim();
+
+      const transcriptEl = document.getElementById("rufusTranscript");
+      if (transcriptEl) {
+        transcriptEl.textContent = "Rufus heard: “" + actionPart + "”";
+      }
+
+      // Basic color words
+      const colorMap = {
+        red: { r: 255, g: 40, b: 60 },
+        blue: { r: 60, g: 120, b: 255 },
+        green: { r: 60, g: 220, b: 110 },
+        yellow: { r: 255, g: 220, b: 80 },
+        purple: { r: 190, g: 100, b: 255 },
+        cyan: { r: 60, g: 240, b: 255 },
+        white: { r: 255, g: 255, b: 255 },
+        orange: { r: 255, g: 165, b: 60 },
+        pink: { r: 255, g: 150, b: 200 },
+      };
+
+      for (const name in colorMap) {
+        if (actionPart.includes("fill " + name) || actionPart === name) {
+          fillAll(colorMap[name]);
+          return;
+        }
+      }
+
+      if (actionPart.includes("clear")) {
+        fillAll({ r: 10, g: 12, b: 24 });
+        return;
+      }
+
+      // Simple example: "checkerboard"
+      if (actionPart.includes("checkerboard")) {
+        for (let r = 0; r < GRID_SIZE; r++) {
+          for (let c = 0; c < GRID_SIZE; c++) {
+            const isEven = (r + c) % 2 === 0;
+            ledState[r][c] = isEven
+              ? { r: 40, g: 40, b: 60 }
+              : { r: 255, g: 255, b: 255 };
+          }
+        }
+        updateLedGridVisual();
+        return;
+      }
+
+      // Placeholders for advanced presets:
+      if (actionPart.includes("ferrari")) {
+        // TODO: in Arduino & JS, draw the best possible Ferrari 8x8
+        // For now just fill red with a yellow center.
+        for (let r = 0; r < GRID_SIZE; r++) {
+          for (let c = 0; c < GRID_SIZE; c++) {
+            ledState[r][c] = { r: 220, g: 20, b: 30 };
+          }
+        }
+        for (let r = 2; r <= 5; r++) {
+          for (let c = 2; c <= 5; c++) {
+            ledState[r][c] = { r: 255, g: 210, b: 60 };
+          }
+        }
+        updateLedGridVisual();
+        return;
+      }
+
+      // If we reach here, you can forward to host (if phone side) for custom handling
+    }
+
+    function startRufusListening(localSide) {
+      if (!recognition) {
+        recognition = initSpeechRecognition();
+        if (!recognition) return;
+      }
+
+      setRufusStatus(true);
+
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        setRufusStatus(false);
+
+        // If on HOST: handle directly; if on CLIENT: send to host
+        if (currentRole === ROLE.HOST) {
+          mapVoiceCommandToAction(transcript);
+        } else {
+          if (conn && conn.open) {
+            conn.send({ type: "voice", text: transcript });
+          }
+        }
+      };
+
+      recognition.onerror = () => {
+        setRufusStatus(false);
+      };
+
+      recognition.onend = () => {
+        setRufusStatus(false);
+      };
+
+      recognition.start();
+    }
+
+    // ---------------------------
+    // UI INIT
+    // ---------------------------
+    function initLedGrid() {
+      const grid = document.getElementById("ledGrid");
+      if (!grid) return;
+      grid.innerHTML = "";
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "led-cell";
+          cell.dataset.row = r.toString();
+          cell.dataset.col = c.toString();
+          cell.addEventListener("click", () => {
+            // Behavior depends on role: on phone it sends to host,
+            // on laptop it directly applies and (optionally) sends to client.
+            if (currentRole === ROLE.CLIENT) {
+              if (conn && conn.open) {
+                conn.send({
+                  type: "pixel",
+                  row: r,
+                  col: c,
+                  color: selectedColor,
+                });
+              } else {
+                alert("Not connected to host.");
+              }
+            } else {
+              // Host editing directly
+              setPixel(r, c, selectedColor);
+            }
+          });
+          grid.appendChild(cell);
+        }
+      }
+      updateLedGridVisual();
+    }
+
+    function initColorStrip() {
+      const colors = [
+        { name: "Red", c: { r: 255, g: 50, b: 70 } },
+        { name: "Orange", c: { r: 255, g: 165, b: 60 } },
+        { name: "Yellow", c: { r: 255, g: 220, b: 80 } },
+        { name: "Green", c: { r: 60, g: 220, b: 110 } },
+        { name: "Cyan", c: { r: 60, g: 240, b: 255 } },
+        { name: "Blue", c: { r: 60, g: 120, b: 255 } },
+        { name: "Purple", c: { r: 190, g: 100, b: 255 } },
+        { name: "Pink", c: { r: 255, g: 150, b: 200 } },
+        { name: "White", c: { r: 255, g: 255, b: 255 } },
+      ];
+      const strip = document.getElementById("colorStrip");
+      strip.innerHTML = "";
+      colors.forEach((entry, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "color-chip";
+        chip.style.background = rgbToCss(entry.c);
+        if (idx === 0) chip.classList.add("selected");
+        chip.addEventListener("click", () => {
+          selectedColor = { ...entry.c };
+          strip.querySelectorAll(".color-chip").forEach((c) =>
+            c.classList.remove("selected")
+          );
+          chip.classList.add("selected");
+        });
+        strip.appendChild(chip);
+      });
+      selectedColor = { ...colors[0].c };
+    }
+
+    function setRole(newRole) {
+      currentRole = newRole;
+      const btnHost = document.getElementById("btnRoleHost");
+      const btnClient = document.getElementById("btnRoleClient");
+      if (newRole === ROLE.HOST) {
+        btnHost.classList.add("active");
+        btnClient.classList.remove("active");
+      } else {
+        btnClient.classList.add("active");
+        btnHost.classList.remove("active");
+      }
+    }
+
+    function initUI() {
+      makeEmptyLedState();
+      initLedGrid();
+      initColorStrip();
+
+      document.getElementById("btnRoleHost").addEventListener("click", () => {
+        setRole(ROLE.HOST);
+      });
+      document.getElementById("btnRoleClient").addEventListener("click", () => {
+        setRole(ROLE.CLIENT);
+      });
+
+      document.getElementById("btnCreateRoom").addEventListener("click", () => {
+        if (currentRole !== ROLE.HOST) {
+          alert("Switch to Laptop (Host) role first.");
+          return;
+        }
+        createHostPeer();
+      });
+
+      document.getElementById("btnJoinRoom").addEventListener("click", () => {
+        if (currentRole !== ROLE.CLIENT) {
+          alert("Switch to Phone (Controller) role first.");
+          return;
+        }
+        const code = document.getElementById("inputJoinCode").value.trim();
+        if (!code) {
+          alert("Enter a room code.");
+          return;
+        }
+        joinAsClient(code);
+      });
+
+      document.getElementById("btnDisconnect").addEventListener("click", () => {
+        destroyPeer();
+      });
+
+      document.getElementById("btnSerialConnect").addEventListener("click", connectSerial);
+
+      document.getElementById("btnSerialTest").addEventListener("click", () => {
+        // Just send center pixel white
+        const r = 3, c = 3;
+        const color = { r: 255, g: 255, b: 255 };
+        sendPixelToArduino(r, c, color);
+      });
+
+      document.getElementById("btnRufusTalk").addEventListener("click", () => {
+        startRufusListening(currentRole);
+      });
+    }
+
+    document.addEventListener("DOMContentLoaded", initUI);
+  </script>
+</body>
+</html>
